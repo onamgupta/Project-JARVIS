@@ -1,0 +1,245 @@
+import asyncio
+from collections import deque
+import time
+import numpy as np
+from google import genai
+from google.genai import types
+from core.audio import AudioIO, compute_rms
+from core.config import (
+    API_VERSION,
+    BASE_SYSTEM_INSTRUCTION,
+    INPUT_SAMPLE_RATE,
+    MODEL_NAME,
+    SILENCE_SLEEP_SECONDS,
+    VOICE_NAME,
+)
+
+PRE_ROLL_CHUNKS = 5      # 0.5s pre-roll so the first word isn't clipped
+SPEECH_HANG_CHUNKS = 10  # 1.0s post-speech tail before returning to clean silence
+
+
+class JarvisLiveEngine:
+    """Manages continuous multi-turn Gemini Live voice sessions with auto-sleep."""
+
+    def __init__(self, api_key: str) -> None:
+        self.client = genai.Client(
+            api_key=api_key,
+            http_options={"api_version": API_VERSION},
+        )
+        self.audio = AudioIO()
+        self.recent_context: list[str] = []
+
+    def _build_instruction(self) -> str:
+        if not self.recent_context:
+            return BASE_SYSTEM_INSTRUCTION
+        history = "\n".join(self.recent_context[-10:])
+        return (
+            f"{BASE_SYSTEM_INSTRUCTION}\n\n"
+            f"Recent conversation before you went to sleep (continue seamlessly from here):\n"
+            f"{history}"
+        )
+
+    async def run_awake_session(self) -> None:
+        self.audio.reset()
+        config = types.LiveConnectConfig(
+            response_modalities=[types.Modality.AUDIO],
+            speech_config=types.SpeechConfig(
+                voice_config=types.VoiceConfig(
+                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                        voice_name=VOICE_NAME
+                    )
+                )
+            ),
+            input_audio_transcription=types.AudioTranscriptionConfig(),
+            output_audio_transcription=types.AudioTranscriptionConfig(),
+            system_instruction=self._build_instruction(),
+        )
+
+        loop = asyncio.get_running_loop()
+        mic_queue: asyncio.Queue[bytes] = asyncio.Queue()
+        speaker_queue: asyncio.Queue[bytes] = asyncio.Queue()
+        last_activity = {"time": time.monotonic()}
+
+        async with self.client.aio.live.connect(model=MODEL_NAME, config=config) as session:
+            print("[AWAKE] Connected! Listening...")
+
+            mic_stream = self.audio.start_mic(loop, mic_queue)
+
+            wake_prompt = (
+                "The user just woke you up again by saying Jarvis to continue the conversation. "
+                "Reply in 1-3 words only, such as 'Yes?' or 'Listening.'"
+                if self.recent_context
+                else "The user just called you by saying Jarvis. "
+                "Reply in 1-3 words only, such as 'Yes sir?' or 'Listening.'"
+            )
+            await session.send_realtime_input(text=wake_prompt)
+
+            mic_task = asyncio.create_task(
+                self._mic_loop(session, mic_queue, speaker_queue, last_activity)
+            )
+            speaker_task = asyncio.create_task(
+                self.audio.speaker_loop(speaker_queue)
+            )
+            recv_task = asyncio.create_task(
+                self._receive_loop(session, speaker_queue, last_activity)
+            )
+            watchdog_task = asyncio.create_task(
+                self._inactivity_watchdog(speaker_queue, last_activity)
+            )
+
+            try:
+                done, pending = await asyncio.wait(
+                    {mic_task, speaker_task, recv_task, watchdog_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                for task in pending:
+                    task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
+
+                for task in done:
+                    if task is not watchdog_task and not task.cancelled():
+                        exc = task.exception()
+                        if exc:
+                            raise exc
+            finally:
+                mic_stream.stop()
+                mic_stream.close()
+
+    async def _send_audio(self, session, payload: bytes) -> None:
+        await session.send_realtime_input(
+            audio=types.Blob(
+                data=payload,
+                mime_type=f"audio/pcm;rate={INPUT_SAMPLE_RATE}",
+            )
+        )
+
+    async def _mic_loop(
+        self,
+        session,
+        mic_queue: asyncio.Queue,
+        speaker_queue: asyncio.Queue,
+        last_activity: dict,
+    ) -> None:
+        """Stream speech cleanly to Gemini so server-side VAD works on every turn."""
+        pre_roll: deque[bytes] = deque(maxlen=PRE_ROLL_CHUNKS)
+        noise_history: deque[float] = deque(maxlen=30)
+        in_speech = False
+        hang_left = 0
+
+        while True:
+            chunk = await mic_queue.get()
+            silence = b"\x00" * len(chunk)
+
+            if self.audio.is_jarvis_speaking or not speaker_queue.empty():
+                last_activity["time"] = time.monotonic()
+                in_speech = False
+                hang_left = 0
+                pre_roll.clear()
+                await self._send_audio(session, silence)
+                continue
+
+            rms = compute_rms(chunk)
+
+            if len(noise_history) < 5:
+                noise_history.append(rms)
+                pre_roll.append(chunk)
+                await self._send_audio(session, silence)
+                continue
+
+            noise_floor = float(np.percentile(list(noise_history), 25))
+            speech_threshold = max(0.0035, noise_floor * 2.2)
+
+            if rms >= speech_threshold:
+                last_activity["time"] = time.monotonic()
+                hang_left = SPEECH_HANG_CHUNKS
+                if not in_speech:
+                    in_speech = True
+                    for old_chunk in pre_roll:
+                        await self._send_audio(session, old_chunk)
+                    pre_roll.clear()
+                await self._send_audio(session, chunk)
+            elif in_speech:
+                last_activity["time"] = time.monotonic()
+                hang_left -= 1
+                await self._send_audio(session, chunk)
+                if hang_left <= 0:
+                    in_speech = False
+                    await self._send_audio(session, silence)
+            else:
+                noise_history.append(rms)
+                pre_roll.append(chunk)
+                await self._send_audio(session, silence)
+
+    async def _receive_loop(
+        self,
+        session,
+        speaker_queue: asyncio.Queue,
+        last_activity: dict,
+    ) -> None:
+        user_buf = ""
+        jarvis_buf = ""
+        printing_jarvis = False
+
+        while True:
+            got_message = False
+            async for response in session.receive():
+                got_message = True
+                sc = response.server_content
+                if not sc:
+                    continue
+
+                if sc.input_transcription and sc.input_transcription.text:
+                    last_activity["time"] = time.monotonic()
+                    user_buf += sc.input_transcription.text
+
+                if sc.model_turn:
+                    last_activity["time"] = time.monotonic()
+                    if user_buf.strip() and not printing_jarvis:
+                        print(f"\nYou: {user_buf.strip()}")
+                        self.recent_context.append(f"User: {user_buf.strip()}")
+                        user_buf = ""
+                    for part in sc.model_turn.parts:
+                        if part.inline_data and part.inline_data.data:
+                            await speaker_queue.put(part.inline_data.data)
+
+                if sc.output_transcription and sc.output_transcription.text:
+                    last_activity["time"] = time.monotonic()
+                    if not printing_jarvis:
+                        if user_buf.strip():
+                            print(f"\nYou: {user_buf.strip()}")
+                            self.recent_context.append(f"User: {user_buf.strip()}")
+                            user_buf = ""
+                        print("JARVIS: ", end="", flush=True)
+                        printing_jarvis = True
+                    text = sc.output_transcription.text
+                    print(text, end="", flush=True)
+                    jarvis_buf += text
+
+                if sc.turn_complete:
+                    if printing_jarvis:
+                        print()
+                        printing_jarvis = False
+                    if user_buf.strip():
+                        self.recent_context.append(f"User: {user_buf.strip()}")
+                        user_buf = ""
+                    if jarvis_buf.strip():
+                        self.recent_context.append(f"JARVIS: {jarvis_buf.strip()}")
+                        jarvis_buf = ""
+                    last_activity["time"] = time.monotonic()
+
+            if not got_message:
+                break
+
+    async def _inactivity_watchdog(
+        self,
+        speaker_queue: asyncio.Queue,
+        last_activity: dict,
+    ) -> None:
+        while True:
+            await asyncio.sleep(0.5)
+            if self.audio.is_jarvis_speaking or not speaker_queue.empty():
+                last_activity["time"] = time.monotonic()
+                continue
+            idle = time.monotonic() - last_activity["time"]
+            if idle >= SILENCE_SLEEP_SECONDS:
+                return

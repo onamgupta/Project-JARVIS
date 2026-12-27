@@ -58,3 +58,10 @@
 - [ ] Build a sleek floating desktop orb/HUD (`src/gui/`) showing live states: `SLEEPING`, `LISTENING`, `SPEAKING`, `ACTION`.
 - [ ] Live waveform/pulse animation synced to mic & speaker RMS.
 - [ ] System tray icon & startup toggle for hands-free daily use.
+
+## Phase 5: Desktop HUD / GUI & Daily-Driver Polish — [COMPLETED]
+- [x] Installed `PySide6` and `qasync` and added them (along with `httpx`) to `requirements.txt`.
+- [x] Built decoupled `JarvisEventBus` and live status/RMS hooks (`src/gui/events.py`, `audio.py`, `live_engine.py`, `deep_brain.py`).
+- [x] Built draggable, holographic `QPainter` J.A.R.V.I.S. orb HUD (`src/gui/orb_window.py`) synced to real mic and speaker RMS with live status pill.
+- [x] Integrated shared `qasync.QEventLoop` in `src/main.py` with `--cli` fallback and UTF-8 `logs/jarvis.log` redirection for `pythonw.exe`.
+- [x] Added system tray icon (`src/gui/tray.py`), shared orb/tray right-click menu, and Windows Startup toggle (`src/gui/startup.py`).

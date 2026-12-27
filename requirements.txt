@@ -8,3 +8,5 @@ SpeechRecognition
 pillow
 psutil
 httpx
+PySide6
+qasync

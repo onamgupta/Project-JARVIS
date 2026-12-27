@@ -7,3 +7,4 @@ openwakeword
 SpeechRecognition
 pillow
 psutil
+httpx

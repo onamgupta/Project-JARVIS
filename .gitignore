@@ -225,3 +225,4 @@ __marimo__/
 .vscode/
 memory/
 memory/long_term_memory.json
+outputs/

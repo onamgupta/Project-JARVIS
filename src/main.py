@@ -13,6 +13,7 @@ from core.config import SILENCE_SLEEP_SECONDS
 from core.live_engine import JarvisLiveEngine
 from core.wake_word import WakeWordListener
 
+#Remove-Item outputs\*.md
 
 async def main() -> None:
     load_dotenv()

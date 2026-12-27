@@ -27,3 +27,13 @@
 - [ ] Build a sleek floating desktop orb/HUD (`src/gui/`) showing live states: `SLEEPING`, `LISTENING`, `SPEAKING`, `THINKING`.
 - [ ] Live waveform/pulse animation synced to mic & speaker RMS.
 - [ ] System tray icon & startup toggle for hands-free daily use.
+
+## Phase 4: Persistent Long-Term Memory — [COMPLETED]
+- [x] Built local JSON storage (`src/memory/store.py` -> `memory/long_term_memory.json`) for facts, preferences, notes, and reminders.
+- [x] Added `remember_fact`, `forget_fact`, `add_note`, `get_notes`, and `delete_note` tools to Gemini Live.
+- [x] Auto-injected saved memory summary into the system prompt on every wake-up and ignored personal memory data in `.gitignore`.
+
+## Phase 5: Desktop HUD / GUI & Polish — [UP NEXT]
+- [ ] Build a sleek floating desktop orb/HUD (`src/gui/`) showing live states: `SLEEPING`, `LISTENING`, `SPEAKING`, `ACTION`.
+- [ ] Live waveform/pulse animation synced to mic & speaker RMS.
+- [ ] System tray icon & startup toggle for hands-free daily use.

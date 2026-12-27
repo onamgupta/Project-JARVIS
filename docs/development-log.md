@@ -29,3 +29,12 @@
   - Multi-step custom routines (`run_shortcut`): `coding_mode`, `gaming_mode`, `study_mode`.
 - **Live Screen Vision (`src/actions/vision.py`):** Added `capture_screen_jpeg()` using `Pillow` (`ImageGrab`) and wired `look_at_screen` to stream live compressed screenshots directly into Gemini Live's vision input.
 - **Dependencies Updated:** Added `pillow` and `psutil` to `requirements.txt`.
+
+---
+
+## Phase 4: Persistent Long-Term Memory (Dec 27, 2026)
+### Built
+- **Local Memory Store (`src/memory/store.py`):** Built a zero-dependency JSON persistence layer (`memory/long_term_memory.json`) using Python's built-in `json` and `pathlib`.
+- **Memory Tools:** Added 5 Gemini Live function tools — `remember_fact`, `forget_fact`, `add_note`, `get_notes`, and `delete_note` — with partial-match fallback for forgetting/deleting items.
+- **Auto-Recall on Wake (`src/core/live_engine.py`):** Combined `DESKTOP_TOOLS` and `MEMORY_DECLARATIONS` into `ALL_TOOLS`, routed memory tool calls to `execute_memory_tool`, and injected `get_memory_summary()` into the system instruction so JARVIS remembers facts, preferences, and notes across restarts.
+- **Privacy Protection:** Added `memory/long_term_memory.json` to `.gitignore` so personal notes and facts stay local and never get pushed to GitHub.

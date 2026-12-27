@@ -3,7 +3,7 @@ from pathlib import Path
 # Gemini Live API
 API_VERSION = "v1beta"
 MODEL_NAME = "gemini-live-1"
-VOICE_NAME = "Charon"  # Options: Charon, Fenrir, Puck, Kore, Aoede
+VOICE_NAME = "kore"  # Options: Charon, Fenrir, Puck, Kore, Aoede
 
 # Audio formats required by Gemini Live API
 INPUT_SAMPLE_RATE = 16000    # Mic -> Gemini (16 kHz, 16-bit PCM mono)

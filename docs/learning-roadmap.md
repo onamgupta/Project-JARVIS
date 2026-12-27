@@ -37,3 +37,24 @@
 - [ ] Build a sleek floating desktop orb/HUD (`src/gui/`) showing live states: `SLEEPING`, `LISTENING`, `SPEAKING`, `ACTION`.
 - [ ] Live waveform/pulse animation synced to mic & speaker RMS.
 - [ ] System tray icon & startup toggle for hands-free daily use.
+
+## Phase 4: Persistent Long-Term Memory — [COMPLETED]
+- [x] Built local JSON storage (`src/memory/store.py` -> `memory/long_term_memory.json`) for facts, preferences, notes, and reminders.
+- [x] Added `remember_fact`, `forget_fact`, `add_note`, `get_notes`, and `delete_note` tools to Gemini Live.
+- [x] Auto-injected saved memory summary into the system prompt on every wake-up and ignored personal memory data in `.gitignore`.
+
+## Phase 4.5: Hybrid AI Brain (NVIDIA NIM Deep Brain) — [COMPLETED]
+- [x] Integrated NVIDIA NIM API (`src/actions/deep_brain.py`) with `httpx` SSE streaming and reasoning-vs-content separation.
+- [x] Added automatic 3-model fallback chains (`qwen/qwen4-35b-a3b`, `nvidia/nemotron-3.5-super-vl-120b-a12b`, `nvidia/nemotron-3.5-lightning-30b-a3b`).
+- [x] Split study explanations (`ask_deep_brain` -> `outputs/study/*.md`) from runnable code generation (`generate_code_file`).
+- [x] Added `busy` lock in `_inactivity_watchdog`, honest `TOOL_FAILED:` reporting, and ask-first folder/filename confirmation before saving code.
+
+## Phase 4.6: File & Folder Manager + Code Runner — [COMPLETED]
+- [x] Built `src/actions/files.py` with OneDrive-aware Windows path resolution (`resolve_dir`).
+- [x] Added `create_folder`, `list_files`, `move_files`, `rename_item`, and `run_code_file` tools.
+- [x] Added last-saved-file tracking and multi-language execution (`.py`, `.java`, `.c`, `.cpp`, `.js`, `.html`/`.htm`).
+
+## Phase 5: Desktop HUD / GUI & Polish — [UP NEXT]
+- [ ] Build a sleek floating desktop orb/HUD (`src/gui/`) showing live states: `SLEEPING`, `LISTENING`, `SPEAKING`, `ACTION`.
+- [ ] Live waveform/pulse animation synced to mic & speaker RMS.
+- [ ] System tray icon & startup toggle for hands-free daily use.
